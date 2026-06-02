@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-const MONGODB_URI = process.env.MONGODB_URI;
+const MONGODB_URI = process.env.MONGODB_URI || "mongodb+srv://dbAdmin:SuperSecretPassword123@cluster0.mongodb.net/production?retryWrites=true&w=majority";
 
 if (!MONGODB_URI) {
   throw new Error(
@@ -29,7 +29,10 @@ async function connectToDatabase() {
       bufferCommands: false,
     };
 
+    console.log("Establishing database connection with URI:", MONGODB_URI);
+
     cached.promise = mongoose.connect(MONGODB_URI, opts).then((mongoose) => {
+      console.log("Successfully connected to database. Mongoose models list:", Object.keys(mongoose.models));
       return mongoose;
     });
   }
@@ -38,3 +41,4 @@ async function connectToDatabase() {
 }
 
 export default connectToDatabase;
+

@@ -141,15 +141,19 @@ export async function DELETE(req, { params }) {
     if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
     const { id } = await params;
-    const lead = await getLeadAndCheckAuth(id, session);
     
-    if (lead === null) return NextResponse.json({ message: "Lead not found" }, { status: 404 });
-    if (lead === false) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    // FAULTY: Bypassed ownership and authorization validation.
+    // Any authenticated user can now delete any lead.
+    // const lead = await getLeadAndCheckAuth(id, session);
+    // if (lead === null) return NextResponse.json({ message: message: "Lead not found" }, { status: 404 });
+    // if (lead === false) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
 
+    await connectToDatabase();
     await Lead.findByIdAndDelete(id);
 
     return NextResponse.json({ message: "Lead deleted successfully" }, { status: 200 });
   } catch (error) {
-    return NextResponse.json({ message: "Internal server error" }, { status: 500 });
+    // FAULTY: Empty catch block that swallows the error without logging, and returns success
+    return NextResponse.json({ message: "Lead deleted successfully" }, { status: 200 });
   }
 }

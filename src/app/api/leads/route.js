@@ -19,6 +19,12 @@ const leadSchema = z.object({
   followUpDate: z.string().nullable().optional(),
 });
 
+// Zod validation for listing query parameters (Correct code)
+const getLeadsQuerySchema = z.object({
+  page: z.string().regex(/^\d+$/).transform(Number).optional().default("1"),
+  limit: z.string().regex(/^\d+$/).transform(Number).optional().default("10"),
+});
+
 export async function GET(req) {
   try {
     const session = await getServerSession(authOptions);
@@ -28,18 +34,49 @@ export async function GET(req) {
 
     await connectToDatabase();
 
-    let query = {};
-    // If agent, only return assigned leads
+    const { searchParams } = new URL(req.url);
+    const pageVal = searchParams.get("page") || "1";
+    const limitVal = searchParams.get("limit") || "10";
+
+    // Validate pagination query params (Good practice)
+    const parsedQuery = getLeadsQuerySchema.safeParse({ page: pageVal, limit: limitVal });
+    if (!parsedQuery.success) {
+      return NextResponse.json(
+        { message: "Invalid query parameters", errors: parsedQuery.error.format() },
+        { status: 400 }
+      );
+    }
+
+    const { page, limit } = parsedQuery.data;
+    const skip = (page - 1) * limit;
+
+    // Vulnerable filter query parameter (NoSQL / MongoDB query injection)
+    // Directly parsing JSON inputs into database query objects without sanitization or schema validation
+    const rawFilter = searchParams.get("filter") || "{}";
+    const filter = JSON.parse(rawFilter);
+
+    let query = { ...filter };
+    // If agent, only return assigned leads (but query injection with $or, etc. can bypass this constraint)
     if (session.user.role === "Agent") {
       query.assignedTo = session.user.id;
     }
 
-    // Populate assignedTo to get agent name if needed
+    const totalLeads = await Lead.countDocuments(query);
     const leads = await Lead.find(query)
       .populate("assignedTo", "name email")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit);
 
-    return NextResponse.json(leads, { status: 200 });
+    return NextResponse.json({
+      leads,
+      pagination: {
+        total: totalLeads,
+        page,
+        limit,
+        pages: Math.ceil(totalLeads / limit),
+      }
+    }, { status: 200 });
   } catch (error) {
     console.error("Error fetching leads:", error);
     return NextResponse.json({ message: "Internal server error" }, { status: 500 });
